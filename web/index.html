@@ -451,6 +451,7 @@ const softGL = /Basic Render|WARP|SwiftShader|llvmpipe|Software/i.test(gpuName);
 if (softGL) console.warn('[GPU] 检测到软件渲染,已自动切到最低画质。请开启浏览器硬件加速以恢复性能。');
 
 const scene = new THREE.Scene();
+window.__SCENE__ = scene;
 scene.background = new THREE.Color(0x0a0d13);
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 2e7);
@@ -1380,5 +1381,38 @@ if (softGL) {
 
 load(0);
 </script>
+  <button id="btn-export-obj" style="position:fixed;bottom:20px;left:20px;z-index:9999;padding:10px 16px;background:#10b981;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">
+  导出标准尺寸白盒 (.OBJ)
+</button>
+<script type="module">
+  import { OBJExporter } from 'https://unpkg.com';
+
+  document.getElementById('btn-export-obj').onclick = () => {
+    if (!window.__SCENE__) return alert('未找到场景对象，请核对 scene 变量名');
+    
+    const group = new THREE.Group();
+    window.__SCENE__.traverse((child) => {
+      if (child.isMesh && child.visible) {
+        group.add(child.clone());
+      }
+    });
+
+    if (group.children.length === 0) {
+      return alert('未检测到实体网格！请先在右侧面板将显示模式从“线框”切换为“实体”');
+    }
+
+    // 自动缩小 100 倍（将游戏的厘米坐标系转为 1 格 = 1 米的标准比例）
+    group.scale.set(0.01, 0.01, 0.01);
+    group.updateMatrixWorld(true);
+
+    const objText = new OBJExporter().parse(group);
+    const blob = new Blob([objText], { type: 'text/plain;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'delta_whitebox.obj';
+    link.click();
+  };
+</script>
+
 </body>
 </html>
