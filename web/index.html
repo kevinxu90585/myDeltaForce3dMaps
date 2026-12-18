@@ -451,7 +451,6 @@ const softGL = /Basic Render|WARP|SwiftShader|llvmpipe|Software/i.test(gpuName);
 if (softGL) console.warn('[GPU] 检测到软件渲染,已自动切到最低画质。请开启浏览器硬件加速以恢复性能。');
 
 const scene = new THREE.Scene();
-window.__SCENE__ = scene;
 scene.background = new THREE.Color(0x0a0d13);
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 2e7);
@@ -1384,35 +1383,81 @@ load(0);
   <button id="btn-export-obj" style="position:fixed;bottom:20px;left:20px;z-index:9999;padding:10px 16px;background:#10b981;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">
   导出标准尺寸白盒 (.OBJ)
 </button>
-<script type="module">
-  import { OBJExporter } from 'https://unpkg.com';
+<script>
+  // 自动在 Three.js 渲染每一帧时捕获当前场景，无需手动修改源码
+  window.__CAPTURED_SCENE__ = null;
+  if (window.THREE && THREE.WebGLRenderer) {
+    const origRender = THREE.WebGLRenderer.prototype.render;
+    THREE.WebGLRenderer.prototype.render = function(scene, camera) {
+      window.__CAPTURED_SCENE__ = scene;
+      return origRender.apply(this, arguments);
+    };
+  }
 
   document.getElementById('btn-export-obj').onclick = () => {
-    if (!window.__SCENE__) return alert('未找到场景对象，请核对 scene 变量名');
-    
-    const group = new THREE.Group();
-    window.__SCENE__.traverse((child) => {
-      if (child.isMesh && child.visible) {
-        group.add(child.clone());
+    const scene = window.__CAPTURED_SCENE__;
+    if (!scene) {
+      alert('地图尚未渲染完成！请等待“加载中”消失、画面出现 3D 建筑后再点击导出。');
+      return;
+    }
+
+    // 检查是否处于实体模式（注意：界面上“线框 (默认实体)”表示不勾选线框才是实体）
+    const meshes = [];
+    scene.traverse((child) => {
+      if (child.isMesh && child.visible && child.geometry) {
+        meshes.push(child);
       }
     });
 
-    if (group.children.length === 0) {
-      return alert('未检测到实体网格！请先在右侧面板将显示模式从“线框”切换为“实体”');
+    if (meshes.length === 0) {
+      alert('未检测到实体模型！请在右侧“显示”栏取消勾选“线框”，确保建筑为实体状态后再试。');
+      return;
     }
 
-    // 自动缩小 100 倍（将游戏的厘米坐标系转为 1 格 = 1 米的标准比例）
-    group.scale.set(0.01, 0.01, 0.01);
-    group.updateMatrixWorld(true);
+    // 内置离线 OBJ 生成器（自动缩小 100 倍转为米制单位）
+    let objLines = ['# Delta Force Whitebox OBJ (Scaled 0.01)\n'];
+    let vertexOffset = 1;
+    const v = new THREE.Vector3();
 
-    const objText = new OBJExporter().parse(group);
-    const blob = new Blob([objText], { type: 'text/plain;charset=utf-8' });
+    meshes.forEach((mesh, idx) => {
+      mesh.updateWorldMatrix(true, false);
+      const geo = mesh.geometry;
+      const pos = geo.attributes.position;
+      if (!pos) return;
+
+      objLines.push(`g mesh_${idx}\n`);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).multiplyScalar(0.01);
+        objLines.push(`v ${v.x.toFixed(4)} ${v.y.toFixed(4)} ${v.z.toFixed(4)}\n`);
+      }
+
+      const index = geo.index;
+      if (index) {
+        for (let i = 0; i < index.count; i += 3) {
+          const a = index.getX(i) + vertexOffset;
+          const b = index.getX(i + 1) + vertexOffset;
+          const c = index.getX(i + 2) + vertexOffset;
+          objLines.push(`f ${a} ${b} ${c}\n`);
+        }
+      } else {
+        for (let i = 0; i < pos.count; i += 3) {
+          const a = i + vertexOffset;
+          const b = i + 1 + vertexOffset;
+          const c = i + 2 + vertexOffset;
+          objLines.push(`f ${a} ${b} ${c}\n`);
+        }
+      }
+      vertexOffset += pos.count;
+    });
+
+    const blob = new Blob(objLines, { type: 'text/plain;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = 'delta_whitebox.obj';
     link.click();
   };
 </script>
+
 
 </body>
 </html>
