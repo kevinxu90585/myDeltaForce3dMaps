@@ -451,6 +451,7 @@ const softGL = /Basic Render|WARP|SwiftShader|llvmpipe|Software/i.test(gpuName);
 if (softGL) console.warn('[GPU] 检测到软件渲染,已自动切到最低画质。请开启浏览器硬件加速以恢复性能。');
 
 const scene = new THREE.Scene();
+window.__CAPTURED_SCENE__ = scene;
 scene.background = new THREE.Color(0x0a0d13);
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 2e7);
