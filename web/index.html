@@ -452,6 +452,7 @@ if (softGL) console.warn('[GPU] 检测到软件渲染,已自动切到最低画�
 
 const scene = new THREE.Scene();
 window.__CAPTURED_SCENE__ = scene;
+window.THREE = THREE;
 scene.background = new THREE.Color(0x0a0d13);
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 2e7);
